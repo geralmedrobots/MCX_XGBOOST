@@ -148,6 +148,16 @@ import jdata as jd
 
 X, Y, Z = 500, 500, 500  # voxels
 NPHOTON = 1e8
+
+DET_R = 1
+DET_X = np.linspace(0, X - 1, 60, dtype=int)
+DET_Y = np.linspace(0, Y - 1, 60, dtype=int)
+DET = [
+    [a, b, 9, DET_R]
+    for a in DET_X
+    for b in DET_Y
+],  # prop + detpos <= 4000
+
 CFG = {
     "nphoton": NPHOTON,
     "vol": np.zeros((X, Y, Z), dtype=np.uint8),
@@ -170,11 +180,7 @@ CFG = {
     #     # dbn,
     #     # hypo,
     # ],
-    # "detpos": [
-    #     [a, b, 9, 1]
-    #     for a in np.linspace(0, X - 1, 60, dtype=int)
-    #     for b in np.linspace(0, Y - 1, 60, dtype=int)
-    # ],  # prop + detpos <= 4000
+    # "detpos": DET,  # prop + detpos <= 4000
     # "savedetflag": "dpv",
     # "issaveref": 1,
     # "seed": int(s * 1e4) * 1_000_000
@@ -191,7 +197,7 @@ CFG = {
     #                     [260, 360, 4],  # ubn
     #                     [360, 1760, 5],  # ret
     #                     [1760, 1860, 6],  # dbn
-    #                     [1860, z, 7],  # hypo
+    #                     [1860, Z, 7],  # hypo
     #                 ]
     #             }
     #         ]
@@ -201,6 +207,15 @@ CFG = {
     "flog": 0,
     "debuglevel": "p",
 }
+
+
+res: dict[str, dict[str, np.ndarray]] = None  # type: ignore
+DET_COUNT = np.array(
+    [
+        np.float64(np.count_nonzero(res["detp"]["detid"] == x + 1))
+        for x in range(len(CFG["detpos"]))
+    ]
+).reshape(len(DET_X), len(DET_Y))
 
 
 if __name__ == "__main__":
