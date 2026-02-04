@@ -1,0 +1,215 @@
+import numpy as np
+
+STEP = 100
+
+# Relevant wavelengths
+LAM = [660.0, 730.0, 810.0, 850.0, 930.0, 970.0]  # (nm)
+
+# Critical values for simulation
+# MOSBY’S DIAGNOSTIC AND LABORATORY TEST REFERENCE Twelfth Edition
+CHB = np.linspace(70.0, 200.0, STEP)  # HbT (g/L)
+STO = np.linspace(0.4, 1.0, STEP)  # StO2
+
+
+# Calculate optical properties for all combinations of parameters
+import data.deoxy_hemoglobin_extinction as dhe
+import data.oxy_hemoglobin_extinction as ohe
+import data.water_absorption as wa
+import data.lipid_absorption as la
+
+
+class Layer:
+    def __init__(
+        self,
+        a: int,
+        n: float,
+        c_blood: float,
+        r: float,
+        c_water: float,
+        c_fat: float,
+        c_mel: dict[str, float] | float,
+    ):
+        self.a = a
+        self.n = n
+        self.c_blood = c_blood
+        self.r = r
+        self.c_water = c_water
+        self.c_fat = c_fat
+        self.c_mel = c_mel
+
+
+layers = {
+    "corn": Layer(a=100, n=1.5, c_blood=0, r=0, c_water=0.05, c_fat=0, c_mel=0),
+    "epi": Layer(
+        a=45,
+        n=1.34,
+        c_blood=0,
+        r=0,
+        c_water=0.2,
+        c_fat=0,
+        c_mel={"cauc": 0.02, "asi": 0.13, "afr": 0.3},
+    ),
+    "pap": Layer(a=30, n=1.4, c_blood=0.04, r=0.1114, c_water=0.5, c_fat=0, c_mel=0),
+    "ubn": Layer(a=35, n=1.34, c_blood=0.3, r=0.1114, c_water=0.6, c_fat=0, c_mel=0),
+    "ret": Layer(a=25, n=1.4, c_blood=0.04, r=0.1114, c_water=0.7, c_fat=0, c_mel=0),
+    "dbn": Layer(a=30, n=1.38, c_blood=0.1, r=0.1114, c_water=0.7, c_fat=0, c_mel=0),
+    "hypo": Layer(a=1, n=1.44, c_blood=0.05, r=0.1114, c_water=0.7, c_fat=0.6, c_mel=0),
+}
+
+
+def calculate_optical_properties_all_var(
+    lam: float,
+    sto: float,
+    chb: float,
+    layer: str,
+    skin: str = "cauc",
+    blood: float | None = None,
+    r: float | None = None,
+    water: float | None = None,
+    fat: float | None = None,
+    mel: float | None = None,
+) -> tuple[float, float, float, float]:
+    """Calculate the optical properties (mus, g, mua, n) for each layer of the skin"""
+
+    layer_data = layers[layer]
+    a = layer_data.a
+    n = layer_data.n
+
+    if blood is not None:
+        c_blood = blood
+    else:
+        c_blood = layer_data.c_blood
+
+    if r is None:
+        r = layer_data.r
+
+    if water is not None:
+        c_water = water
+    else:
+        c_water = layer_data.c_water
+
+    if fat is not None:
+        c_fat = fat
+    else:
+        c_fat = layer_data.c_fat
+
+    if mel is not None:
+        c_mel = mel
+    else:
+        if layer == "epi":
+            c_mel = layer_data.c_mel[skin]  # type: ignore
+        else:
+            c_mel = layer_data.c_mel
+
+    mw_hem = 64458
+    ext_base = 7.84e8 * lam**-3.255
+
+    g = 0.62 + lam * 0.29e-3
+    mus = (
+        a
+        * 10  # mm-1 to cm-1
+        * (
+            1.1e12
+            * lam**-4
+            / (1.1e12 * lam**-4 + 73.7 * lam**-0.22)
+            * (lam / 633) ** -4
+            + 73.7
+            * lam**-0.22
+            / (1.1e12 * lam**-4 + 73.7 * lam**-0.22)
+            * (lam / 633) ** -0.22
+        )
+        # / (1 - g) # a is not reduced scattering coefficient, so we do not divide by (1 - g)
+    )
+
+    ext_water = wa.get_water_absorption_extinction_coefficient(lam)
+    ext_fat = la.get_lipid_extinction_coefficient(lam)
+    ext_mel = 1.7e12 * (lam**-3.48)  # eumelanin linear approximation
+    ext_hbo = ohe.get_oxyhemo_extinction_coefficient(lam)
+    ext_hb = dhe.get_deoxy_hemoglobin_extinction(lam)
+
+    if layer == "corn":
+        mua = (1 - 3e-4 * lam + 0.125 * ext_base) * 0.95 + ext_water * 0.05
+    else:
+        mua = (
+            2.303 * ext_hbo * sto * (chb * c_blood / mw_hem)
+            + 2.303 * ext_hb * (1 - sto) * (chb * c_blood / mw_hem)
+            + ext_mel * c_mel
+            + ext_water * c_water * (1 - r * c_blood)
+            + ext_fat * c_fat * (1 - r * c_blood)
+            + ext_base * (1 - c_blood - c_fat - c_mel) * (1 - r * c_blood)  # type: ignore
+        )
+
+    return mus, g, mua, n
+
+
+# MCX configuration
+import pmcx
+import jdata as jd
+
+X, Y, Z = 500, 500, 500  # voxels
+NPHOTON = 1e8
+CFG = {
+    "nphoton": NPHOTON,
+    "vol": np.zeros((X, Y, Z), dtype=np.uint8),
+    "srctype": "pencil",
+    "srcpos": [X // 2, Y // 2, 0],
+    "srcdir": [0, 0, 1],
+    "unitinmm": 1e-3,
+    "tstart": 0,
+    "tend": 5e-8,
+    "tstep": 5e-8,
+    "issrcfrom0": 1,
+    # "srcparam1": [10, 0, 0, 0],
+    # "prop": [
+    #     [0, 1, 0, 1],
+    #     corn,
+    #     epi,
+    #     pap,
+    #     ubn,
+    #     # ret,
+    #     # dbn,
+    #     # hypo,
+    # ],
+    # "detpos": [
+    #     [a, b, 9, 1]
+    #     for a in np.linspace(0, X - 1, 60, dtype=int)
+    #     for b in np.linspace(0, Y - 1, 60, dtype=int)
+    # ],  # prop + detpos <= 4000
+    # "savedetflag": "dpv",
+    # "issaveref": 1,
+    # "seed": int(s * 1e4) * 1_000_000
+    # + int(c) * 1000
+    # + int(l),  # ensure different seeds
+    # "shapes": jd.show(
+    #     {
+    #         "Shapes": [
+    #             {
+    #                 "ZLayers": [
+    #                     [10, 20, 1],  # corn
+    #                     [20, 100, 2],  # epi
+    #                     [100, 260, 3],  # pap
+    #                     [260, 360, 4],  # ubn
+    #                     [360, 1760, 5],  # ret
+    #                     [1760, 1860, 6],  # dbn
+    #                     [1860, z, 7],  # hypo
+    #                 ]
+    #             }
+    #         ]
+    #     },
+    #     {"string": True},
+    # ),
+    "flog": 0,
+    "debuglevel": "p",
+}
+
+
+if __name__ == "__main__":
+    l = 570  # nm
+    sat = 0.9  # StO2
+    c_hem = 150  # g/L
+    layer = "epi"
+    skin = "cauc"
+    mus, g, mua, n = calculate_optical_properties_all_var(
+        l, sat, c_hem, layer, skin, blood=0.05, r=0.1, water=0.5, fat=0.3, mel=0.1
+    )
+    print(f"mus={mus}, g={g}, mua={mua}, n={n}")
