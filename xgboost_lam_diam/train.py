@@ -86,7 +86,7 @@ def train_xgb(images: np.ndarray, targets: np.ndarray):
         reg_lambda=2.0,
         reg_alpha=0.0,
         objective="reg:squarederror",
-        tree_method="hist",  # use "gpu_hist" if you have a CUDA build of xgboost
+        tree_method="hist",
         random_state=42,
     )
 
