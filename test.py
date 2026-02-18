@@ -1,4 +1,5 @@
-import main
+import os
 
-main.NPHOTON = 1e6
-print(main.CFG["nphoton"])
+path = "xgboost_skin\\no_fat"
+
+print(len(os.listdir(path)))
