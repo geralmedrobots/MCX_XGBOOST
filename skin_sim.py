@@ -181,9 +181,29 @@ DET_R = 1
 DET_X = np.linspace(0, X - 1, 60, dtype=int)
 DET_Y = np.linspace(0, Y - 1, 60, dtype=int)
 
+# Quantum Efficiency-based correction for detector sensitivity
+def apply_qe_correction(det_counts: np.ndarray, lam: float) -> np.ndarray:
+    # Load QE data
+    qe_data = np.loadtxt("data/qe.csv", delimiter=",", skiprows=1)
+    wavelengths = qe_data[:, 0]
+    qe_values = qe_data[:, 1]/100.0  # convert percentage to fraction
+
+    # Interpolate QE for the given wavelength
+    if lam < wavelengths[0] or lam > wavelengths[-1]:
+        raise ValueError(f"Wavelength {lam} nm is out of QE data range.")
+    qe_interp = np.interp(lam, wavelengths, qe_values)
+
+    # Apply correction (avoid division by zero)
+    if qe_interp <= 0:
+        raise ValueError(f"QE value for wavelength {lam} nm is non-positive.")
+    corrected_counts = det_counts * qe_interp
+    return corrected_counts
+
 
 for s, c, b, m in rng_var:
     output = np.zeros((0, len(DET_X), len(DET_Y)), dtype=np.float64)
+    befores = np.array([])  # to hold timing info for each sim
+    afters = np.array([])
     for l in LAM:
         print(
             f"Simulating for StO2={s:.2f}, cHb={c:.1f} g/L, ublood={b:.2f}, mel={m:.2f}, wavelength={l} nm..."
@@ -194,6 +214,8 @@ for s, c, b, m in rng_var:
         pap = list(calculate_optical_properties_all_var(l, s, c, "pap"))
         ubn = list(calculate_optical_properties_all_var(l, s, c, "ubn", blood=b))
         ret = list(calculate_optical_properties_all_var(l, s, c, "ret"))
+
+        import time
 
         CFG = {
             "nphoton": NPHOTON,
@@ -244,16 +266,20 @@ for s, c, b, m in rng_var:
                 {"string": True},
             ),
             "flog": 0,
-            "debuglevel": "p",
+            # "debuglevel": "p",
         }
 
+        befores = np.append(befores, time.time())
         res = pmcx.mcxlab(CFG)
-        DET_COUNT = np.array(
+        afters = np.append(afters, time.time())
+
+        print(f"Simulation time: {afters[-1] - befores[-1]:.2f} seconds")
+        DET_COUNT = apply_qe_correction(np.array(
             [
                 np.float64(np.count_nonzero(res["detp"]["detid"] == x + 1))
                 for x in range(len(CFG["detpos"]))
             ]
-        ).reshape(len(DET_X), len(DET_Y))
+        ).reshape(len(DET_X), len(DET_Y)), l)
         output = np.vstack((output, DET_COUNT[np.newaxis, :, :]))
 
         # plotting
@@ -319,3 +345,5 @@ for s, c, b, m in rng_var:
 
         plt.tight_layout(rect=[0, 0, 1, 0.95])
         plt.show()
+
+print(f"Average simulation time per wavelength: {(afters - befores).mean():.2f} seconds")

@@ -6,7 +6,7 @@ from joblib import load
 import xgboost as xgb
 from extract_features import extract_features
 
-MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin.joblib")
+MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
 
 
 def load_images(input_path: Path) -> np.ndarray:
@@ -44,14 +44,14 @@ def predict_sto2_chb_blood(
 def parse_actual_from_filename(path: Path) -> np.ndarray:
     """Parse ground truth sto, cHb, blood, and mel from filename like ...sto_0.7_c_150_blood_0.1_mel_0.2.npy."""
     stem = path.stem  # drop extension to avoid consuming trailing .npy
-    # pattern = re.search(
-    #     r"s_([0-9.+\-eE]+)_c_([0-9.+\-eE]+)_b_([0-9.+\-eE]+)_m_([0-9.+\-eE]+)_p_([0-9.+\-eE]+)_w1_([0-9.+\-eE]+)_w2_([0-9.+\-eE]+)_w3_([0-9.+\-eE]+)_w4_([0-9.+\-eE]+)_w5_([0-9.+\-eE]+)",
-    #     stem,
-    # )
     pattern = re.search(
-        r"sto_([0-9.+\-eE]+)_c_([0-9.+\-eE]+)_blood_([0-9.+\-eE]+)",
+        r"s_([0-9.+\-eE]+)_c_([0-9.+\-eE]+)_b_([0-9.+\-eE]+)_m_([0-9.+\-eE]+)_p_([0-9.+\-eE]+)_w1_([0-9.+\-eE]+)_w2_([0-9.+\-eE]+)_w3_([0-9.+\-eE]+)_w4_([0-9.+\-eE]+)_w5_([0-9.+\-eE]+)",
         stem,
     )
+    # pattern = re.search(
+    #     r"sto_([0-9.+\-eE]+)_c_([0-9.+\-eE]+)_blood_([0-9.+\-eE]+)",
+    #     stem,
+    # )
     if not pattern:
         raise ValueError(
             f"Cannot parse sto/c/blood/mel/p/w1/w2/w3/w4/w5 from filename: {path.name}"
@@ -59,21 +59,21 @@ def parse_actual_from_filename(path: Path) -> np.ndarray:
     sto_val = float(pattern.group(1))
     c_val = float(pattern.group(2))
     blood_val = float(pattern.group(3))
-    # mel_val = float(pattern.group(4))
-    # p_val = float(pattern.group(5))
-    # w1_val = float(pattern.group(6))
-    # w2_val = float(pattern.group(7))
-    # w3_val = float(pattern.group(8))
-    # w4_val = float(pattern.group(9))
-    # w5_val = float(pattern.group(10))
+    mel_val = float(pattern.group(4))
+    p_val = float(pattern.group(5))
+    w1_val = float(pattern.group(6))
+    w2_val = float(pattern.group(7))
+    w3_val = float(pattern.group(8))
+    w4_val = float(pattern.group(9))
+    w5_val = float(pattern.group(10))
     # blood_val = 0.3
-    p_val = 0.04
-    mel_val = 0.02
-    w1_val = 0.05
-    w2_val = 0.2
-    w3_val = 0.5
-    w4_val = 0.6
-    w5_val = 0.7
+    # p_val = 0.04
+    # mel_val = 0.02
+    # w1_val = 0.05
+    # w2_val = 0.2
+    # w3_val = 0.5
+    # w4_val = 0.6
+    # w5_val = 0.7
     return np.array(
         [
             sto_val,
@@ -92,7 +92,7 @@ def parse_actual_from_filename(path: Path) -> np.ndarray:
 
 
 def main():
-    folders = (Path("xgboost_skin\\no_mel_1e8"),)
+    folders = (Path("xgboost_skin\\qe_dataset"), Path("xgboost_skin\\qe_samples"))
     errors = []
     for folder in folders:
         # Sort files numerically by ground-truth StO2 parsed from filename (avoids lexicographic mis-order like 0.0101 before 0)

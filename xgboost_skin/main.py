@@ -142,6 +142,25 @@ def calculate_optical_properties_all_var(
     return mus, g, mua, n
 
 
+# Quantum Efficiency-based correction for detector sensitivity
+def apply_qe_correction(det_counts: np.ndarray, lam: float) -> np.ndarray:
+    # Load QE data
+    qe_data = np.loadtxt("data/qe.csv", delimiter=",", skiprows=1)
+    wavelengths = qe_data[:, 0]
+    qe_values = qe_data[:, 1]/100.0  # convert percentage to fraction
+
+    # Interpolate QE for the given wavelength
+    if lam < wavelengths[0] or lam > wavelengths[-1]:
+        raise ValueError(f"Wavelength {lam} nm is out of QE data range.")
+    qe_interp = np.interp(lam, wavelengths, qe_values)
+
+    # Apply correction (avoid division by zero)
+    if qe_interp <= 0:
+        raise ValueError(f"QE value for wavelength {lam} nm is non-positive.")
+    corrected_counts = det_counts * qe_interp
+    return corrected_counts
+
+
 # LHS sampling for parameter combinations
 from scipy.stats import qmc
 
@@ -272,15 +291,15 @@ for s, c, b, m, p, w1, w2, w3, w4, w5 in rng_var:
         }
 
         res = pmcx.mcxlab(CFG)
-        DET_COUNT = np.array(
+        DET_COUNT = apply_qe_correction(np.array(
             [
                 np.float64(np.count_nonzero(res["detp"]["detid"] == x + 1))
                 for x in range(len(CFG["detpos"]))
-            ]
+            ]), l
         ).reshape(len(DET_X), len(DET_Y))
         output = np.vstack((output, DET_COUNT[np.newaxis, :, :]))
 
     np.save(
-        f"xgboost_skin/no_fat/s_{s:.04f}_c_{c:.04f}_b_{b:.04f}_m_{m:.04f}_p_{p:.04f}_w1_{w1:.04f}_w2_{w2:.04f}_w3_{w3:.04f}_w4_{w4:.04f}_w5_{w5:.04f}.npy",
+        f"xgboost_skin/qe_samples/s_{s:.04f}_c_{c:.04f}_b_{b:.04f}_m_{m:.04f}_p_{p:.04f}_w1_{w1:.04f}_w2_{w2:.04f}_w3_{w3:.04f}_w4_{w4:.04f}_w5_{w5:.04f}.npy",
         output / NPHOTON,
     )

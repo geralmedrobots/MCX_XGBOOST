@@ -8,8 +8,8 @@ from sklearn.multioutput import MultiOutputRegressor
 from xgboost import XGBRegressor
 from extract_features import extract_features
 
-TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/no_fat")
-MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin.joblib")
+TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/qe_dataset")
+MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
 
 
 def load_folder_dataset(folder: Path) -> tuple[np.ndarray, np.ndarray]:

@@ -16,26 +16,26 @@ class SimpleSpectralCNN(nn.Module):
 
         # Stem
         self.conv1 = nn.Sequential(
-            nn.Conv2d(6, 32, kernel_size=3, stride=2, padding=1),  # 1000 -> 500
+            nn.Conv2d(6, 32, kernel_size=3, stride=2, padding=1),  # 1000 -> 500 (60 -> 30)
             nn.BatchNorm2d(32),
             nn.ReLU(inplace=True),
         )
 
         # Downsampling blocks
         self.block2 = nn.Sequential(
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),  # 500 -> 250
+            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),  # 500 -> 250 (30 -> 15)
             nn.BatchNorm2d(64),
             nn.ReLU(inplace=True),
         )
 
         self.block3 = nn.Sequential(
-            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),  # 250 -> 125
+            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),  # 250 -> 125 (15 -> 8)
             nn.BatchNorm2d(128),
             nn.ReLU(inplace=True),
         )
 
         self.block4 = nn.Sequential(
-            nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1),  # 125 -> 63
+            nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1),  # 125 -> 63 (8 -> 4)
             nn.BatchNorm2d(256),
             nn.ReLU(inplace=True),
         )
@@ -65,6 +65,6 @@ if __name__ == "__main__":
     model = SimpleSpectralCNN(
         num_targets=3
     )  # e.g., oxygenation, hydration, blood_volume
-    dummy = torch.randn(2, 6, 1000, 1000)  # batch=2
+    dummy = torch.randn(2, 6, 60, 60)  # batch=2
     out = model(dummy)
     print(out.shape)  # torch.Size([2, 3])
