@@ -8,11 +8,11 @@ from sklearn.multioutput import MultiOutputRegressor
 from xgboost import XGBRegressor
 from extract_features import extract_features
 
-TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/qe_dataset")
-MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
+TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/no_fat/")
+# MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
 
 
-def load_folder_dataset(folder: Path) -> tuple[np.ndarray, np.ndarray]:
+def load_folder_dataset(folder: Path, i: int) -> tuple[np.ndarray, np.ndarray]:
     """Load dataset from a folder of .npy files named like sto_70_c_150_blood_0.1_mel_0.2.npy.
 
     Each file must contain shape (60,60,6) or (6,60,60). Targets are parsed from
@@ -25,6 +25,8 @@ def load_folder_dataset(folder: Path) -> tuple[np.ndarray, np.ndarray]:
     files = sorted(folder.glob("*.npy"))
     if not files:
         raise FileNotFoundError(f"No .npy files found in {folder}")
+    
+    files = np.random.choice(files, size=i, replace=False)
 
     images = []
     targets = []
@@ -129,14 +131,15 @@ def train_xgb(images: np.ndarray, targets: np.ndarray):
 
 
 if __name__ == "__main__":
-    images, targets = load_folder_dataset(TRAINING_DATASET_DIRECTORY)
+    model_path = Path(f"xgboost_skin/model/no_fat.joblib")
 
+    images, targets = load_folder_dataset(TRAINING_DATASET_DIRECTORY, i=len(list(TRAINING_DATASET_DIRECTORY.rglob("*.npy"))))
     model, (X_test, y_test, y_pred, mse, r2) = train_xgb(images, targets)
 
-    print(f"Train samples: {images.shape[0]}, feature dim: {X_test.shape[1]}")
+    print(f"Train samples: {len(images)}, feature dim: {X_test.shape[1]}")
     print("MSE per target:", mse)
     print("R2 per target:", r2)
 
-    MODEL_JOBLIB.parent.mkdir(parents=True, exist_ok=True)
-    dump(model, MODEL_JOBLIB)
-    print(f"Joblib bundle saved to {MODEL_JOBLIB}")
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    dump(model, model_path)
+    print(f"Joblib bundle saved to {model_path}\n\n")

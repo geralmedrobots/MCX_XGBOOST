@@ -1,0 +1,5 @@
+Range relative error: StO2=10.78%  cHb=15.98%  blood=10.59%  mel=15.27% p=13.63% w1=22.31% w2=22.91% w3=15.83% w4=21.15% w5=12.52%
+Range relative error: StO2= 8.39%  cHb=14.04%  blood= 8.09%  mel=14.68% p=10.75% w1=27.63% w2=27.43% w3=13.28% w4=23.64% w5=11.05%
+Range relative error: StO2= 7.20%  cHb=11.91%  blood= 6.74%  mel=13.36% p= 9.21% w1=27.17% w2=26.32% w3=11.67% w4=23.04% w5=10.09%
+Range relative error: StO2= 5.33%  cHb=11.11%  blood= 5.90%  mel=10.54% p= 8.42% w1=28.19% w2=27.85% w3=10.02% w4=22.47% w5= 9.61%
+Range relative error: StO2= 4.29%  cHb= 9.28%  blood= 5.46%  mel= 8.42% p= 6.61% w1=26.88% w2=28.83% w3= 8.55% w4=22.99% w5= 9.00%

@@ -291,15 +291,14 @@ for s, c, b, m, p, w1, w2, w3, w4, w5 in rng_var:
         }
 
         res = pmcx.mcxlab(CFG)
-        DET_COUNT = apply_qe_correction(np.array(
+        DET_COUNT = np.array(
             [
                 np.float64(np.count_nonzero(res["detp"]["detid"] == x + 1))
                 for x in range(len(CFG["detpos"]))
-            ]), l
-        ).reshape(len(DET_X), len(DET_Y))
+            ]).reshape(len(DET_X), len(DET_Y))
         output = np.vstack((output, DET_COUNT[np.newaxis, :, :]))
 
     np.save(
-        f"xgboost_skin/qe_samples/s_{s:.04f}_c_{c:.04f}_b_{b:.04f}_m_{m:.04f}_p_{p:.04f}_w1_{w1:.04f}_w2_{w2:.04f}_w3_{w3:.04f}_w4_{w4:.04f}_w5_{w5:.04f}.npy",
+        f"xgboost_skin/no_fat_samples/s_{s:.04f}_c_{c:.04f}_b_{b:.04f}_m_{m:.04f}_p_{p:.04f}_w1_{w1:.04f}_w2_{w2:.04f}_w3_{w3:.04f}_w4_{w4:.04f}_w5_{w5:.04f}.npy",
         output / NPHOTON,
     )
