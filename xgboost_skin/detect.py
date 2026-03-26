@@ -6,7 +6,7 @@ from joblib import load
 import xgboost as xgb
 from extract_features import extract_features
 
-MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
+MODEL_JOBLIB = Path("xgboost_skin/model/qe_and_shot.joblib")
 
 
 def load_images(input_path: Path) -> np.ndarray:
@@ -94,175 +94,224 @@ def parse_actual_from_filename(path: Path) -> np.ndarray:
 
 
 def main():
-    mae_per_model = {}
+    # mae_per_model = {}
     # iterate over every model with names xgb_skin_qe_{i}.joblib where i is the number of training samples, and print errors
     # iterate over the models in ascending order of training samples (i) to see how error decreases with more training data
-    for m in [Path("xgboost_skin/model/no_fat.joblib")]:
-        folders = (
-            # Path("xgboost_skin\\qe_dataset"), 
-            Path("xgboost_skin\\no_fat_samples"),
-        )
-        errors = []
+    # for m in [Path("xgboost_skin/model/no_fat.joblib")]:
+    folders = (
+        Path("xgboost_skin\\qe_samples"), 
+        Path("xgboost_skin\\shot_samples"),
+    )
+    errors = []
 
-        vars = np.array(
+    vars = np.array(
+        [
+            [0.4, 1.0],  # StO2
+            [70.0, 200.0],  # cHb (g/L)
+            [0.0, 0.5],  # ublood (fraction of blood in ubn)
+            [0.0, 0.4],  # mel (fraction of melanin in epidermis)
+            [0.0, 0.1],  # fraction of blood in pap
             [
-                [0.4, 1.0],  # StO2
-                [70.0, 200.0],  # cHb (g/L)
-                [0.0, 0.5],  # ublood (fraction of blood in ubn)
-                [0.0, 0.4],  # mel (fraction of melanin in epidermis)
-                [0.0, 0.1],  # fraction of blood in pap
-                [
-                    0.0,
-                    1.0,
-                ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
-                [
-                    0.0,
-                    1.0,
-                ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
-                [
-                    0.0,
-                    1.0,
-                ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
-                [
-                    0.0,
-                    1.0,
-                ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
-                [
-                    0.0,
-                    1.0,
-                ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
-                # [0.0, 1.0],  # fraction of fat in layer X (5 layers: corn, epi, pap, ubn, ret)
-            ]
+                0.0,
+                1.0,
+            ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
+            [
+                0.0,
+                1.0,
+            ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
+            [
+                0.0,
+                1.0,
+            ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
+            [
+                0.0,
+                1.0,
+            ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
+            [
+                0.0,
+                1.0,
+            ],  # fraction of water in layer X (5 layers: corn, epi, pap, ubn, ret)
+            # [0.0, 1.0],  # fraction of fat in layer X (5 layers: corn, epi, pap, ubn, ret)
+        ]
+    )
+
+    for folder in folders[:]:
+        # Sort files numerically by ground-truth StO2 parsed from filename (avoids lexicographic mis-order like 0.0101 before 0)
+        files = sorted(
+            folder.glob("*.npy"), key=lambda p: parse_actual_from_filename(p)[0]
         )
 
-        for folder in folders[:]:
-            # Sort files numerically by ground-truth StO2 parsed from filename (avoids lexicographic mis-order like 0.0101 before 0)
-            files = sorted(
-                folder.glob("*.npy"), key=lambda p: parse_actual_from_filename(p)[0]
-            )
+        reals = []
+        preds = []
+        fnames = []
+        print(f"Using model: {MODEL_JOBLIB.name}")
+        print(f"Evaluating {len(files)} files in {folder}...\n")
+        for f in files:
+            images = load_images(f)
+            pred = predict_sto2_chb_blood(images, MODEL_JOBLIB)[0]
+            real = parse_actual_from_filename(f)
+            err = pred - real
+            reals.append(real)
+            preds.append(pred)
+            fnames.append(f.name)
 
-            reals = []
-            preds = []
-            fnames = []
-            print(f"Using model: {m.name}")
-            print(f"Evaluating {len(files)} files in {folder}...\n")
-            for f in files:
-                images = load_images(f)
-                pred = predict_sto2_chb_blood(images, m)[0]
-                real = parse_actual_from_filename(f)
-                # err = pred - real
-                reals.append(real)
-                preds.append(pred)
-                fnames.append(f.name)
-
-                # print(f"File: {f.name}")
-                # print(f"  Actual:      {real}")
-                # print(f"  Prediction:  {pred}")
-                # print(f"  Error:       {err}")
-                # print("")
-
-            reals = np.stack(reals, axis=0)
-            preds = np.stack(preds, axis=0)
-            # Sort by ground-truth StO2 (ascending) and align predictions/file names
-            sort_idx = np.argsort(reals[:, 0])
-            reals = reals[sort_idx]
-            preds = preds[sort_idx]
-            fnames = [fnames[i] for i in sort_idx]
-            residuals = preds - reals  # signed difference (same units as targets)
-            abs_residuals = np.abs(residuals)
-            mean_abs_error = abs_residuals.mean(axis=0)
-            mean_abs_per_sample = abs_residuals.mean(axis=1)
-            root_mean_square_error = np.sqrt((residuals**2).mean(axis=0))
-            smape = np.mean(
-                2 * np.abs(residuals) / (np.abs(reals) + np.abs(preds) + 1e-12), axis=0
-            )
-            errors.append([folder, mean_abs_error, root_mean_square_error, smape])
-
-            idx_sto = abs_residuals[:, 0].argmax()
-            idx_chb = abs_residuals[:, 1].argmax()
-            idx_blood = abs_residuals[:, 2].argmax()
-            idx_mel = abs_residuals[:, 3].argmax()
-            idx_p = abs_residuals[:, 4].argmax()
-            idx_w1 = abs_residuals[:, 5].argmax()
-            idx_w2 = abs_residuals[:, 6].argmax()
-            idx_w3 = abs_residuals[:, 7].argmax()
-            idx_w4 = abs_residuals[:, 8].argmax()
-            idx_w5 = abs_residuals[:, 9].argmax()
-            idx_mean = mean_abs_per_sample.argmax()
-
-            print("MAE:")
-            print(mean_abs_error)
+            print(f"File: {f.name}")
+            print(f"  Actual:      {real}")
+            print(f"  Prediction:  {pred}")
+            print(f"  Error:       {err}")
             print("")
-            print("RMSE:")
-            print(root_mean_square_error)
+
+        reals = np.stack(reals, axis=0)
+        preds = np.stack(preds, axis=0)
+        # Sort by ground-truth StO2 (ascending) and align predictions/file names
+        sort_idx = np.argsort(reals[:, 0])
+        reals = reals[sort_idx]
+        preds = preds[sort_idx]
+        fnames = [fnames[i] for i in sort_idx]
+        residuals = preds - reals  # signed difference (same units as targets)
+        abs_residuals = np.abs(residuals)
+        mean_abs_error = abs_residuals.mean(axis=0)
+        mean_abs_per_sample = abs_residuals.mean(axis=1)
+        root_mean_square_error = np.sqrt((residuals**2).mean(axis=0))
+        smape = np.mean(
+            2 * np.abs(residuals) / (np.abs(reals) + np.abs(preds) + 1e-12), axis=0
+        )
+        errors.append([folder, mean_abs_error, root_mean_square_error, smape])
+
+        idx_sto = abs_residuals[:, 0].argmax()
+        idx_chb = abs_residuals[:, 1].argmax()
+        idx_blood = abs_residuals[:, 2].argmax()
+        idx_mel = abs_residuals[:, 3].argmax()
+        idx_p = abs_residuals[:, 4].argmax()
+        idx_w1 = abs_residuals[:, 5].argmax()
+        idx_w2 = abs_residuals[:, 6].argmax()
+        idx_w3 = abs_residuals[:, 7].argmax()
+        idx_w4 = abs_residuals[:, 8].argmax()
+        idx_w5 = abs_residuals[:, 9].argmax()
+        idx_mean = mean_abs_per_sample.argmax()
+
+        print("MAE:")
+        print(mean_abs_error)
+        print("")
+        print("RMSE:")
+        print(root_mean_square_error)
+        print("")
+        print("SMAPE:")
+        print(smape)
+        print("")
+        print("RRMAE:")
+        print(mean_abs_error / (vars[:, 1] - vars[:, 0]))
+        # mae_per_model[MODEL_JOBLIB.name] = mean_abs_error / (vars[:, 1] - vars[:, 0])
+        print("")
+        print(
+            f"Max StO2 abs error: {abs_residuals[idx_sto,0]}  file={fnames[idx_sto]}  real={reals[idx_sto,0]}  pred={preds[idx_sto,0]}"
+        )
+        print(
+            f"Max cHb abs error:  {abs_residuals[idx_chb,1]}  file={fnames[idx_chb]}  real={reals[idx_chb,1]}  pred={preds[idx_chb,1]}"
+        )
+        print(
+            f"Max blood abs error: {abs_residuals[idx_blood,2]}  file={fnames[idx_blood]}  real={reals[idx_blood,2]}  pred={preds[idx_blood,2]}"
+        )
+        print(
+            f"Max mel abs error: {abs_residuals[idx_mel,3]}  file={fnames[idx_mel]}  real={reals[idx_mel,3]}  pred={preds[idx_mel,3]}"
+        )
+        print(
+            f"Max p abs error: {abs_residuals[idx_p,4]}  file={fnames[idx_p]}  real={reals[idx_p,4]}  pred={preds[idx_p,4]}"
+        )
+        print(
+            f"Max w1 abs error: {abs_residuals[idx_w1,5]}  file={fnames[idx_w1]}  real={reals[idx_w1,5]}  pred={preds[idx_w1,5]}"
+        )
+        print(
+            f"Max w2 abs error: {abs_residuals[idx_w2,6]}  file={fnames[idx_w2]}  real={reals[idx_w2,6]}  pred={preds[idx_w2,6]}"
+        )
+        print(
+            f"Max w3 abs error: {abs_residuals[idx_w3,7]}  file={fnames[idx_w3]}  real={reals[idx_w3,7]}  pred={preds[idx_w3,7]}"
+        )
+        print(
+            f"Max w4 abs error: {abs_residuals[idx_w4,8]}  file={fnames[idx_w4]}  real={reals[idx_w4,8]}  pred={preds[idx_w4,8]}"
+        )
+        print(
+            f"Max w5 abs error: {abs_residuals[idx_w5,9]}  file={fnames[idx_w5]}  real={reals[idx_w5,9]}  pred={preds[idx_w5,9]}"
+        )
+        print(
+            f"Worst avg abs error: {mean_abs_per_sample[idx_mean]}  file={fnames[idx_mean]}  real={reals[idx_mean]}  pred={preds[idx_mean]}  residuals={residuals[idx_mean]}"
+        )
+        print("\n\n")
+
+    # plot_mae(mae_per_model)
+    if len(errors) > 1:
+        print("\n\nSummary of errors across folders:")
+        base_mae = errors[0][1]
+        base_smape = errors[0][3]
+        eps = 1e-12  # avoid division by zero when baseline is zero
+        for idx, e in enumerate(errors):
+            folder, mae, rmse, smape = e
             print("")
-            print("SMAPE:")
-            print(smape)
+            print(f"Folder: {folder}")
+            print(
+                f"  MAE:  StO2={mae[0]:.4f}  cHb={mae[1]:.4f}  blood={mae[2]:.4f}  mel={mae[3]:.4f}, p={mae[4]:.4f}, w1={mae[5]:.4f}, w2={mae[6]:.4f}, w3={mae[7]:.4f}, w4={mae[8]:.4f}, w5={mae[9]:.4f}"
+            )
+            print(
+                f"  RMSE: StO2={rmse[0]:.4f}  cHb={rmse[1]:.4f}  blood={rmse[2]:.4f}  mel={rmse[3]:.4f}, p={rmse[4]:.4f}, w1={rmse[5]:.4f}, w2={rmse[6]:.4f}, w3={rmse[7]:.4f}, w4={rmse[8]:.4f}, w5={rmse[9]:.4f}"
+            )
+            print(
+                f"  SMAPE: StO2={smape[0]:.4f}  cHb={smape[1]:.4f}  blood={smape[2]:.4f}  mel={smape[3]:.4f} p={smape[4]:.4f}  w1={smape[5]:.4f}  w2={smape[6]:.4f}  w3={smape[7]:.4f}  w4={smape[8]:.4f}  w5={smape[9]:.4f}"
+            )
+            print(
+                f"  Range relative error: StO2={mae[0]/(vars[0,1]-vars[0,0]+eps):.2%}  cHb={mae[1]/(vars[1,1]-vars[1,0]+eps):.2%}  blood={mae[2]/(vars[2,1]-vars[2,0]+eps):.2%}  mel={mae[3]/(vars[3,1]-vars[3,0]+eps):.2%} p={mae[4]/(vars[4,1]-vars[4,0]+eps):.2%} w1={mae[5]/(vars[5,1]-vars[5,0]+eps):.2%} w2={mae[6]/(vars[6,1]-vars[6,0]+eps):.2%} w3={mae[7]/(vars[7,1]-vars[7,0]+eps):.2%} w4={mae[8]/(vars[8,1]-vars[8,0]+eps):.2%} w5={mae[9]/(vars[9,1]-vars[9,0]+eps):.2%}"
+            )
+            if idx > 0:
+                inc_sto2 = (mae[0]) / (base_mae[0] + eps)
+                inc_chb = (mae[1]) / (base_mae[1] + eps)
+                inc_blood = (mae[2]) / (base_mae[2] + eps)
+                inc_mel = (mae[3]) / (base_mae[3] + eps)
+                inc_p = (mae[4]) / (base_mae[4] + eps)
+                inc_w1 = (mae[5]) / (base_mae[5] + eps)
+                inc_w2 = (mae[6]) / (base_mae[6] + eps)
+                inc_w3 = (mae[7]) / (base_mae[7] + eps)
+                inc_w4 = (mae[8]) / (base_mae[8] + eps)
+                inc_w5 = (mae[9]) / (base_mae[9] + eps)
+                smape_inc_sto2 = smape[0] - base_smape[0]
+                smape_inc_chb = smape[1] - base_smape[1]
+                smape_inc_blood = smape[2] - base_smape[2]
+                smape_inc_mel = smape[3] - base_smape[3]
+                smape_inc_p = smape[4] - base_smape[4]
+                smape_inc_w1 = smape[5] - base_smape[5]
+                smape_inc_w2 = smape[6] - base_smape[6]
+                smape_inc_w3 = smape[7] - base_smape[7]
+                smape_inc_w4 = smape[8] - base_smape[8]
+                smape_inc_w5 = smape[9] - base_smape[9]
+                print(
+                    f"  MAE increase vs first: StO2={inc_sto2:.2f}x  cHb={inc_chb:.2f}x  blood={inc_blood:.2f}x  mel={inc_mel:.2f}x  p={inc_p:.2f}x  w1={inc_w1:.2f}x  w2={inc_w2:.2f}x  w3={inc_w3:.2f}x  w4={inc_w4:.2f}x  w5={inc_w5:.2f}x"
+                )
+                print(
+                    f"  SMAPE absolute increase vs first: StO2={smape_inc_sto2:.4f}  cHb={smape_inc_chb:.4f}  blood={smape_inc_blood:.4f}  mel={smape_inc_mel:.4f}  p={smape_inc_p:.4f}  w1={smape_inc_w1:.4f}  w2={smape_inc_w2:.4f}  w3={smape_inc_w3:.4f}  w4={smape_inc_w4:.4f}  w5={smape_inc_w5:.4f}"
+                )
             print("")
-            print("RRMAE:")
-            print(mean_abs_error / (vars[:, 1] - vars[:, 0]))
-            mae_per_model[m.name] = mean_abs_error / (vars[:, 1] - vars[:, 0])
-            print("")
-            print(
-                f"Max StO2 abs error: {abs_residuals[idx_sto,0]}  file={fnames[idx_sto]}  real={reals[idx_sto,0]}  pred={preds[idx_sto,0]}"
-            )
-            print(
-                f"Max cHb abs error:  {abs_residuals[idx_chb,1]}  file={fnames[idx_chb]}  real={reals[idx_chb,1]}  pred={preds[idx_chb,1]}"
-            )
-            print(
-                f"Max blood abs error: {abs_residuals[idx_blood,2]}  file={fnames[idx_blood]}  real={reals[idx_blood,2]}  pred={preds[idx_blood,2]}"
-            )
-            print(
-                f"Max mel abs error: {abs_residuals[idx_mel,3]}  file={fnames[idx_mel]}  real={reals[idx_mel,3]}  pred={preds[idx_mel,3]}"
-            )
-            print(
-                f"Max p abs error: {abs_residuals[idx_p,4]}  file={fnames[idx_p]}  real={reals[idx_p,4]}  pred={preds[idx_p,4]}"
-            )
-            print(
-                f"Max w1 abs error: {abs_residuals[idx_w1,5]}  file={fnames[idx_w1]}  real={reals[idx_w1,5]}  pred={preds[idx_w1,5]}"
-            )
-            print(
-                f"Max w2 abs error: {abs_residuals[idx_w2,6]}  file={fnames[idx_w2]}  real={reals[idx_w2,6]}  pred={preds[idx_w2,6]}"
-            )
-            print(
-                f"Max w3 abs error: {abs_residuals[idx_w3,7]}  file={fnames[idx_w3]}  real={reals[idx_w3,7]}  pred={preds[idx_w3,7]}"
-            )
-            print(
-                f"Max w4 abs error: {abs_residuals[idx_w4,8]}  file={fnames[idx_w4]}  real={reals[idx_w4,8]}  pred={preds[idx_w4,8]}"
-            )
-            print(
-                f"Max w5 abs error: {abs_residuals[idx_w5,9]}  file={fnames[idx_w5]}  real={reals[idx_w5,9]}  pred={preds[idx_w5,9]}"
-            )
-            print(
-                f"Worst avg abs error: {mean_abs_per_sample[idx_mean]}  file={fnames[idx_mean]}  real={reals[idx_mean]}  pred={preds[idx_mean]}  residuals={residuals[idx_mean]}"
-            )
-            print("\n\n")
 
-    plot_mae(mae_per_model)
+# def plot_mae(mae_per_model: dict):
+#     """Plot absolute MAE per target vs training sample count using stored MAEs."""
 
-def plot_mae(mae_per_model: dict):
-    """Plot absolute MAE per target vs training sample count using stored MAEs."""
+#     ordered = sorted(mae_per_model.items(), key=lambda kv: int(kv[0].split("_")[-1].split(".")[0]))
+#     if not ordered:
+#         print("No MAE data to plot.")
+#         return
 
-    ordered = sorted(mae_per_model.items(), key=lambda kv: int(kv[0].split("_")[-1].split(".")[0]))
-    if not ordered:
-        print("No MAE data to plot.")
-        return
+#     sample_counts = [int(name.split("_")[-1].split(".")[0]) for name, _ in ordered]
+#     mae_mat = np.stack([mae for _, mae in ordered], axis=0)
 
-    sample_counts = [int(name.split("_")[-1].split(".")[0]) for name, _ in ordered]
-    mae_mat = np.stack([mae for _, mae in ordered], axis=0)
+#     labels = ["StO2", "cHb", "blood", "mel", "p", "w1", "w2", "w3", "w4", "w5"]
 
-    labels = ["StO2", "cHb", "blood", "mel", "p", "w1", "w2", "w3", "w4", "w5"]
+#     plt.figure(figsize=(10, 6))
+#     for i, label in enumerate(labels):
+#         plt.plot(sample_counts, mae_mat[:, i], label=label)
 
-    plt.figure(figsize=(10, 6))
-    for i, label in enumerate(labels):
-        plt.plot(sample_counts, mae_mat[:, i], label=label)
-
-    plt.xticks(sample_counts, sample_counts)
-    plt.xlabel("Number of training samples")
-    plt.ylabel("MAE")
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+#     plt.xticks(sample_counts, sample_counts)
+#     plt.xlabel("Number of training samples")
+#     plt.ylabel("MAE")
+#     plt.legend()
+#     plt.tight_layout()
+#     plt.show()
 
             # # cHb MAE per real-value bin (100 to 200 in steps of 5)
             # bin_edges = np.arange(70, 200 + 5, 5)  # 70.00-200.00 inclusive, no 205 bin
@@ -288,55 +337,6 @@ def plot_mae(mae_per_model: dict):
             # plt.tight_layout()
             # plt.show()
 
-        # if len(errors) > 1:
-        #     print("\n\nSummary of errors across folders:")
-        #     base_mae = errors[0][1]
-        #     base_smape = errors[0][3]
-        #     eps = 1e-12  # avoid division by zero when baseline is zero
-        #     for idx, e in enumerate(errors):
-        #         folder, mae, rmse, smape = e
-        #         print("")
-        #         print(f"Folder: {folder}")
-        #         print(
-        #             f"  MAE:  StO2={mae[0]:.4f}  cHb={mae[1]:.4f}  blood={mae[2]:.4f}  mel={mae[3]:.4f}, p={mae[4]:.4f}, w1={mae[5]:.4f}, w2={mae[6]:.4f}, w3={mae[7]:.4f}, w4={mae[8]:.4f}, w5={mae[9]:.4f}"
-        #         )
-        #         print(
-        #             f"  RMSE: StO2={rmse[0]:.4f}  cHb={rmse[1]:.4f}  blood={rmse[2]:.4f}  mel={rmse[3]:.4f}, p={rmse[4]:.4f}, w1={rmse[5]:.4f}, w2={rmse[6]:.4f}, w3={rmse[7]:.4f}, w4={rmse[8]:.4f}, w5={rmse[9]:.4f}"
-        #         )
-        #         print(
-        #             f"  SMAPE: StO2={smape[0]:.4f}  cHb={smape[1]:.4f}  blood={smape[2]:.4f}  mel={smape[3]:.4f} p={smape[4]:.4f}  w1={smape[5]:.4f}  w2={smape[6]:.4f}  w3={smape[7]:.4f}  w4={smape[8]:.4f}  w5={smape[9]:.4f}"
-        #         )
-        #         print(
-        #             f"  Range relative error: StO2={mae[0]/(vars[0,1]-vars[0,0]+eps):.2%}  cHb={mae[1]/(vars[1,1]-vars[1,0]+eps):.2%}  blood={mae[2]/(vars[2,1]-vars[2,0]+eps):.2%}  mel={mae[3]/(vars[3,1]-vars[3,0]+eps):.2%} p={mae[4]/(vars[4,1]-vars[4,0]+eps):.2%} w1={mae[5]/(vars[5,1]-vars[5,0]+eps):.2%} w2={mae[6]/(vars[6,1]-vars[6,0]+eps):.2%} w3={mae[7]/(vars[7,1]-vars[7,0]+eps):.2%} w4={mae[8]/(vars[8,1]-vars[8,0]+eps):.2%} w5={mae[9]/(vars[9,1]-vars[9,0]+eps):.2%}"
-        #         )
-        #         if idx > 0:
-        #             inc_sto2 = (mae[0]) / (base_mae[0] + eps)
-        #             inc_chb = (mae[1]) / (base_mae[1] + eps)
-        #             inc_blood = (mae[2]) / (base_mae[2] + eps)
-        #             inc_mel = (mae[3]) / (base_mae[3] + eps)
-        #             inc_p = (mae[4]) / (base_mae[4] + eps)
-        #             inc_w1 = (mae[5]) / (base_mae[5] + eps)
-        #             inc_w2 = (mae[6]) / (base_mae[6] + eps)
-        #             inc_w3 = (mae[7]) / (base_mae[7] + eps)
-        #             inc_w4 = (mae[8]) / (base_mae[8] + eps)
-        #             inc_w5 = (mae[9]) / (base_mae[9] + eps)
-        #             smape_inc_sto2 = smape[0] - base_smape[0]
-        #             smape_inc_chb = smape[1] - base_smape[1]
-        #             smape_inc_blood = smape[2] - base_smape[2]
-        #             smape_inc_mel = smape[3] - base_smape[3]
-        #             smape_inc_p = smape[4] - base_smape[4]
-        #             smape_inc_w1 = smape[5] - base_smape[5]
-        #             smape_inc_w2 = smape[6] - base_smape[6]
-        #             smape_inc_w3 = smape[7] - base_smape[7]
-        #             smape_inc_w4 = smape[8] - base_smape[8]
-        #             smape_inc_w5 = smape[9] - base_smape[9]
-        #             print(
-        #                 f"  MAE increase vs first: StO2={inc_sto2:.2f}x  cHb={inc_chb:.2f}x  blood={inc_blood:.2f}x  mel={inc_mel:.2f}x  p={inc_p:.2f}x  w1={inc_w1:.2f}x  w2={inc_w2:.2f}x  w3={inc_w3:.2f}x  w4={inc_w4:.2f}x  w5={inc_w5:.2f}x"
-        #             )
-        #             print(
-        #                 f"  SMAPE absolute increase vs first: StO2={smape_inc_sto2:.4f}  cHb={smape_inc_chb:.4f}  blood={smape_inc_blood:.4f}  mel={smape_inc_mel:.4f}  p={smape_inc_p:.4f}  w1={smape_inc_w1:.4f}  w2={smape_inc_w2:.4f}  w3={smape_inc_w3:.4f}  w4={smape_inc_w4:.4f}  w5={smape_inc_w5:.4f}"
-        #             )
-        #         print("")
 
 
 if __name__ == "__main__":

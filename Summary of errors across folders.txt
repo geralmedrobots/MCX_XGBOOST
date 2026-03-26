@@ -1,0 +1,16 @@
+Summary of errors across folders:
+
+Folder: xgboost_skin\qe_samples
+  MAE:  StO2=0.0267  cHb=12.1846  blood=0.0280  mel=0.0359, p=0.0071, w1=0.2701, w2=0.2831, w3=0.0869, w4=0.2284, w5=0.0887
+  RMSE: StO2=0.0370  cHb=16.3400  blood=0.0354  mel=0.0505, p=0.0094, w1=0.3122, w2=0.3265, w3=0.1199, w4=0.2720, w5=0.1199
+  SMAPE: StO2=0.0430  cHb=0.0960  blood=0.1999  mel=0.2160 p=0.2198  w1=0.6155  w2=0.6373  w3=0.2619  w4=0.5548  w5=0.2830
+  Range relative error: StO2=4.45%  cHb=9.37%  blood=5.60%  mel=8.96% p=7.12% w1=27.01% w2=28.31% w3=8.69% w4=22.84% w5=8.87%
+
+
+Folder: xgboost_skin\shot_samples
+  MAE:  StO2=0.0730  cHb=51.8275  blood=0.0654  mel=0.0555, p=0.0220, w1=0.2690, w2=0.2572, w3=0.1377, w4=0.2441, w5=0.2689
+  RMSE: StO2=0.0898  cHb=60.1837  blood=0.0825  mel=0.0701, p=0.0271, w1=0.3165, w2=0.2995, w3=0.1806, w4=0.3094, w5=0.3229
+  SMAPE: StO2=0.1065  cHb=0.3535  blood=0.3628  mel=0.3665 p=0.7250  w1=0.6090  w2=0.5880  w3=0.3868  w4=0.5357  w5=0.5761
+  Range relative error: StO2=12.17%  cHb=39.87%  blood=13.08%  mel=13.87% p=21.98% w1=26.90% w2=25.72% w3=13.77% w4=24.41% w5=26.89%
+  MAE increase vs first: StO2=2.73x  cHb=4.25x  blood=2.34x  mel=1.55x  p=3.09x  w1=1.00x  w2=0.91x  w3=1.58x  w4=1.07x  w5=3.03x
+  SMAPE absolute increase vs first: StO2=0.0634  cHb=0.2575  blood=0.1629  mel=0.1505  p=0.5052  w1=-0.0065  w2=-0.0492  w3=0.1249  w4=-0.0190  w5=0.2931

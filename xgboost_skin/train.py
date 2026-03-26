@@ -8,7 +8,7 @@ from sklearn.multioutput import MultiOutputRegressor
 from xgboost import XGBRegressor
 from extract_features import extract_features
 
-TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/no_fat/")
+TRAINING_DATASET_DIRECTORY = Path("xgboost_skin/qe_and_shot/")
 # MODEL_JOBLIB = Path("xgboost_skin/model/xgb_skin_qe.joblib")
 
 
@@ -131,7 +131,7 @@ def train_xgb(images: np.ndarray, targets: np.ndarray):
 
 
 if __name__ == "__main__":
-    model_path = Path(f"xgboost_skin/model/no_fat.joblib")
+    model_path = Path(f"xgboost_skin/model/qe_and_shot.joblib")
 
     images, targets = load_folder_dataset(TRAINING_DATASET_DIRECTORY, i=len(list(TRAINING_DATASET_DIRECTORY.rglob("*.npy"))))
     model, (X_test, y_test, y_pred, mse, r2) = train_xgb(images, targets)
